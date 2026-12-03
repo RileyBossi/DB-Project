@@ -24,6 +24,7 @@ GRANT UPDATE(address, member_phone_no, member_email)
 ON Members TO Representative;
 GRANT SELECT ON Insurance_Plans TO Representative;
 GRANT SELECT ON Member_Policies TO Representative;
+GRANT INSERT ON Member_Policies TO Representative;
 GRANT UPDATE(effective_date, expiration_date) ON Member_Policies TO Representative;
 GRANT SELECT ON Provider TO Representative;
 GRANT INSERT ON Claims TO Representative;
@@ -113,12 +114,13 @@ FOR UPDATE TO Claims_processor
 USING (employee_id = get_employee_id());
 
 /*Payments*/
-CREATE POLICY claims_procesor_payments_select ON Payments
+CREATE POLICY claims_processor_payments_select ON Payments
 FOR SELECT TO Claims_processor 
 USING (EXISTS(
     SELECT 1
     FROM Claims
     WHERE Claims.claim_ID = Payments.claim_ID
+    AND Claims.employee_ID = get_employee_id()
 ));
 
 
@@ -137,11 +139,15 @@ FOR UPDATE TO Representative
 USING (true);
 
 /*Member policies*/
-CREATE POLICY representative_member_policies_select ON Member_policies
-FOR SELECT TO Representaive 
+CREATE POLICY representative_member_policies_select ON Member_Policies
+FOR SELECT TO Representative 
 USING (true);
 
-CREATE POLICY representative_member_policies_update ON Member_policies
+CREATE POLICY representative_member_policies_insert ON Member_Policies
+FOR INSERT TO Representative
+WITH CHECK (true);
+
+CREATE POLICY representative_member_policies_update ON Member_Policies
 FOR UPDATE TO Representative
 USING (true);
 
