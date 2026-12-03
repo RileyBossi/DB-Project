@@ -63,6 +63,14 @@ WITH CHECK (EXISTS (
 
 
 /*Claims Processor*/
+/*Allow Claims Processors to decrypt member information*/
+REVOKE ALL ON FUNCTION decrypt_member(INTEGER, TEXT)
+FROM PUBLIC;
+
+GRANT EXECUTE ON FUNCTION decrypt_member(INTEGER, TEXT)
+TO Claims_processor;
+
+
 -- Retrieve employee ID of current logged in user
 CREATE FUNCTION get_employee_id()
 RETURNS INTEGER
@@ -125,6 +133,14 @@ USING (EXISTS(
 
 
 /*Representative*/
+/*Allow Representatives to insert encrypted member information*/
+REVOKE ALL ON FUNCTION insert_member(
+    INTEGER, VARCHAR, DATE, VARCHAR, VARCHAR, VARCHAR, TEXT
+) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION insert_member(
+    INTEGER, VARCHAR, DATE, VARCHAR, VARCHAR, VARCHAR, TEXT
+) TO Representative;
+
 /*Members*/
 CREATE POLICY representative_members_select ON Members
 FOR SELECT TO Representative

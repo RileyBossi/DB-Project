@@ -1,10 +1,12 @@
+CREATE EXTENSION ID NOT EXISTS pgcyrpto; 
+
 -- Member table
 CREATE TABLE Members(
     member_ID INTEGER NOT NULL,
     name VARCHAR(50) NOT NULL,
     dob DATE NOT NULL,
-    address VARCHAR,
-    member_phone_no VARCHAR(10) NOT NULL,
+    address BYTEA VARCHAR,
+    member_phone_no BYTEA VARCHAR(10) NOT NULL,
     member_email VARCHAR(50),
     CONSTRAINT pk_member PRIMARY KEY (member_ID)
 );
