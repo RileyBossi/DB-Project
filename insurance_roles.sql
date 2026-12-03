@@ -19,6 +19,9 @@ GRANT SELECT ON Payments TO Claims_processor;
 /*Create Representative role and assign permissions*/
 CREATE ROLE Representative NOLOGIN;
 GRANT SELECT(member_ID, name, address, member_phone_no, member_email) ON Members TO Representative;
+GRANT INSERT ON Members TO Representative;
+GRANT UPDATE(address, member_phone_no, member_email)
+ON Members TO Representative;
 GRANT SELECT ON Insurance_Plans TO Representative;
 GRANT SELECT ON Member_Policies TO Representative;
 GRANT UPDATE(effective_date, expiration_date) ON Member_Policies TO Representative;
@@ -49,17 +52,114 @@ FOR SELECT TO Administrator
 USING (true);
 
 CREATE POLICY adminstrator_payments_insert ON Payments
-FOR SELECT TO Administrator
+FOR INSERT TO Administrator
 WITH CHECK (EXISTS (
   SELECT 1
   FROM Claims
-  WHERE CLAIMS.claim_ID = Payments.claim_ID
+  WHERE Claims.claim_ID = Payments.claim_ID
   AND Claims.status = 'Approved'
 ));
 
+
 /*Claims Processor*/
+-- Retrieve employee ID of current logged in user
+CREATE FUNCTION get_employee_id()
+RETURNS INTEGER
+LANGUAGE SQL
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+    SELECT employee_ID
+    FROM public.Employee
+    WHERE login = session_user
+    AND role = 'Claims Processor';
+$$;
+
+REVOKE ALL ON FUNCTION get_employee_id() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION get_employee_id() TO Claims_processor;
+
+/*Members*/
 CREATE POLICY claims_processor_members_select ON Members
 FOR SELECT TO Claims_Processor
-/*Representative*/
-/*Auditor*/
+USING (EXISTS (
+    SELECT 1
+    FROM Claims
+    WHERE Claims.member_ID = Members.member_ID
+    AND Claims.employee_ID = get_employee_id()
+  )
+);
 
+/*Member Policies*/
+CREATE POLICY claims_processor_member_policies_select ON Member_Policies
+FOR SELECT TO Claims_processor
+USING (EXISTS (
+        SELECT 1
+        FROM Claims
+        WHERE Claims.policy_ID = Member_Policies.policy_ID
+        AND Claims.employee_ID = get_employee_id()
+    )
+);
+
+/*Claims*/
+CREATE POLICY claims_processor_claims_select ON Claims
+FOR SELECT TO Claims_processor 
+USING (
+    employee_ID = get_employee_id()
+);
+
+CREATE POLICY claims_processor_claims_update ON Claims
+FOR UPDATE TO Claims_processor
+USING (employee_id = get_employee_id());
+
+/*Payments*/
+CREATE POLICY claims_procesor_payments_select ON Payments
+FOR SELECT TO Claims_processor 
+USING (EXISTS(
+    SELECT 1
+    FROM Claims
+    WHERE Claims.claim_ID = Payments.claim_ID
+));
+
+
+/*Representative*/
+/*Members*/
+CREATE POLICY representative_members_select ON Members
+FOR SELECT TO Representative
+USING (true);
+
+CREATE POLICY representative_members_insert ON Members
+FOR INSERT TO Representative
+WITH CHECK (true);
+
+CREATE POLICY representative_members_update ON Members
+FOR UPDATE TO Representative
+USING (true);
+
+/*Member policies*/
+CREATE POLICY representative_member_policies_select ON Member_policies
+FOR SELECT TO Representaive 
+USING (true);
+
+CREATE POLICY representative_member_policies_update ON Member_policies
+FOR UPDATE TO Representative
+USING (true);
+
+/*Claims*/
+CREATE POLICY representative_claims_insert ON Claims
+FOR INSERT TO Representative
+WITH CHECK (
+    status = 'Pending'
+);
+
+
+/*Auditor*/
+/*Claims*/
+CREATE POLICY auditor_claims_select ON Claims
+FOR SELECT TO Auditor
+USING (true);
+
+/*Payments*/
+CREATE POLICY auditor_payments_select ON Payments
+FOR SELECT TO Auditor
+USING (true);
