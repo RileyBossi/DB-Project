@@ -4,9 +4,7 @@ CREATE FUNCTION insert_member(
     p_name VARCHAR,
     p_dob DATE,
     p_address VARCHAR,
-    p_phone VARCHAR
-    p_address VARCHAR,
-    p_phone_no VARCHAR,
+    p_phone VARCHAR,
     p_email VARCHAR,
     p_key TEXT
 )
@@ -24,8 +22,8 @@ AS $$
     VALUES (
         p_member_ID,
         p_name,
-        pgp_sys_encrypt(p_dob::TEXT, p_key),
-        pgp_sys_encrypt(p_address::TEXT, p_key),
+        pgp_sym_encrypt(p_dob::TEXT, p_key),
+        pgp_sym_encrypt(p_address::TEXT, p_key),
         p_phone,
         p_email
     );
