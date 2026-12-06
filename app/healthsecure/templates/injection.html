@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+
+{% block content %}
+
+<h2>Member Search - SQL Injection Demonstration</h2>
+
+<form method="POST">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+
+    <label>Member Name:</label>
+    <input type="text" name="member_name">
+
+    <button type="submit" name="mode" value="unsafe">
+        Vulnerable Search
+    </button>
+
+    <button type="submit" name="mode" value="safe">
+        Secure Search
+    </button>
+</form>
+
+<h3>SQL Statement</h3>
+<pre>{{ statement }}</pre>
+
+<h3>Results ({{ rows|length }} records)</h3>
+
+<table>
+    <tr>
+        <th>Member ID</th>
+        <th>Name</th>
+        <th>Email</th>
+    </tr>
+
+    {% for row in rows %}
+    <tr>
+        <td>{{ row.member_id }}</td>
+        <td>{{ row.name }}</td>
+        <td>{{ row.member_email }}</td>
+    </tr>
+    {% endfor %}
+</table>
+
+{% endblock %}

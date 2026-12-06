@@ -121,4 +121,42 @@ def decrypt():
     if g.role!='claims_processor': abort(403)
     rows=query('SELECT * FROM decrypt_member(%s::integer,%s::text)',(request.form['member_id'],key()))
     return render_template('data.html',name='decrypted',title='Authorized member details',mode='r',cols=['member_id','name','dob','address'],rows=rows,ins=[],upd=[],pk='member_id')
+
+@app.route('/injection-demo', methods=['GET', 'POST'])
+@protected
+def injection_demo():
+    if g.role != 'claims_processor':
+        abort(403)
+
+    rows = []
+    statement = ''
+
+    if request.method == 'POST':
+        member = request.form.get('member_name', '')
+        mode = request.form.get('mode')
+
+        if mode == 'unsafe':
+            # Intentionally vulnerable query
+            statement = (
+                "SELECT member_id, name, member_email "
+                "FROM members "
+                f"WHERE name = '{member}'"
+            )
+            rows = query(statement)
+
+        elif mode == 'safe':
+            # Secure parameterized query
+            statement = (
+                "SELECT member_id, name, member_email "
+                "FROM members "
+                "WHERE name = %s"
+            )
+            rows = query(statement, (member,))
+
+    return render_template(
+        'injection.html',
+        rows=rows,
+        statement=statement
+    )
+    
 if __name__=='__main__': app.run(host='127.0.0.1',port=5000,debug=False)
