@@ -11,7 +11,8 @@ app.secret_key=os.getenv('FLASK_SECRET') or secrets.token_hex(32)
 app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE='Strict', MAX_CONTENT_LENGTH=65536)
 # Local single-process demo: credentials remain in server memory, never in cookies.
 accounts={}
-roles={'administrator':'Administrator','claims_processor':'Claims Processor','representative':'Representative','auditor':'Auditor'}
+roles={'administrator':'Administrator','claims_processor':'Claims Processor','representative':'Representative','auditor':'Auditor',
+'cw_administrator':'Administrator (Clark-Wilson)','cw_claims_processor':'Claims Processor (Clark-Wilson)','cw_representative':'Representative (Clark-Wilson)','cw_auditor':'Auditor (Clark-Wilson)'}
 # Fixed allowlist: table, readable columns, insert columns, update columns, primary key
 spec={
 'plans':('insurance_plans','plan_id plan_name deductible coverage_details','plan_id plan_name deductible coverage_details','plan_name deductible coverage_details','plan_id'),
@@ -21,9 +22,12 @@ spec={
 'payments':('payments','payment_id claim_id approved_amount payment_date','payment_id claim_id approved_amount payment_date','','payment_id'),
 'members':('members','member_id name member_phone_no member_email','member_id name dob address member_phone_no member_email','address member_phone_no member_email','member_id'),
 'policies':('member_policies','policy_id member_id plan_id effective_date expiration_date','policy_id member_id plan_id effective_date expiration_date','effective_date expiration_date','policy_id'),
-'audit':('audit_logs','log_id employee_id action affected_record timestamp','','','log_id')}
-access={'administrator':{'plans':'riu','providers':'riu','employees':'riu','claims':'r','payments':'ri'},'claims_processor':{'claims':'ru','members':'r','policies':'r','plans':'r','providers':'r','payments':'r'},'representative':{'members':'riu','policies':'riu','plans':'r','providers':'r','claims':'i'},'auditor':{'claims':'r','payments':'r','audit':'r'}}
-labels={'plans':'Insurance plans','providers':'Providers','employees':'Employees','claims':'Claims','payments':'Payments','members':'Members','policies':'Member policies','audit':'Audit logs'}
+'audit':('audit_logs','log_id employee_id action affected_record timestamp','','','log_id'),
+'integrity':('claims_integrity_check','claim_id problem','','','claim_id')}
+access={'administrator':{'plans':'riu','providers':'riu','employees':'riu','claims':'r','payments':'ri'},'claims_processor':{'claims':'ru','members':'r','policies':'r','plans':'r','providers':'r','payments':'r'},'representative':{'members':'riu','policies':'riu','plans':'r','providers':'r','claims':'i'},'auditor':{'claims':'r','payments':'r','audit':'r','integrity':'r'},
+# The following are Clark-Wilson counterparts: the roles make the same reads, but claim changes go through the TPs in data(). Also, no payment inserts.
+'cw_administrator':{'plans':'riu','providers':'riu','employees':'riu','claims':'r','payments':'r'},'cw_claims_processor':{'claims':'ru','members':'r','policies':'r','plans':'r','providers':'r','payments':'r'},'cw_representative':{'members':'riu','policies':'riu','plans':'r','providers':'r','claims':'i'},'cw_auditor':{'claims':'r','payments':'r','audit':'r','integrity':'r'}}
+labels={'plans':'Insurance plans','providers':'Providers','employees':'Employees','claims':'Claims','payments':'Payments','members':'Members','policies':'Member policies','audit':'Audit logs','integrity':'Integrity check'}
 def connect(user,password):
     return psycopg.connect(host=os.getenv('DB_HOST','127.0.0.1'),port=os.getenv('DB_PORT','5433'),dbname=os.getenv('DB_NAME','health_insurance'),user=user,password=password,connect_timeout=5,row_factory=dict_row)
 def identity(conn):
@@ -55,7 +59,9 @@ def protected(f):
                 return f(*a,**kw)
         except (psycopg.Error,ValueError) as e:
             # Avoid exposing SQL, credentials or encryption keys in error messages.
-            flash('Database operation rejected: '+(getattr(e,'sqlstate',None) or 'connection or role error'),'error')
+            # Clark-Wilson procedures error code is P0001 when an exception is raised. The message from the exception should be shown to the user to specify the error instead of just showing an error that can be interpreted as any other database error.
+            state=getattr(e,'sqlstate',None)
+            flash('Database operation rejected: '+(e.diag.message_primary if state=='P0001' else state or 'connection or role error'),'error')
             return render_template('error.html'),400
     return wrapper
 @app.route('/login',methods=['GET','POST'])
@@ -96,7 +102,15 @@ def data(name):
         action=request.form.get('action'); fields=ins if action=='insert' else upd
         if action not in ('insert','update') or ('i' if action=='insert' else 'u') not in mode: abort(403)
         values=[request.form.get(x) or None for x in fields]
-        if name=='members' and action=='insert':
+        if name=='claims' and g.role.startswith('cw_'):
+            # Clark-Wilson: TPs handle claims changes
+            if action=='insert':
+                query('SELECT submit_claim(%s::integer,%s::integer,%s::integer,%s::integer,%s::integer,%s::date,%s::numeric)',values)
+            else:
+                if values[0] not in ('Approved','Denied'): abort(400)
+                query('SELECT approve_claim(%s::integer)' if values[0]=='Approved' else 'SELECT deny_claim(%s::integer)',[request.form['record_id']])
+            n=1
+        elif name=='members' and action=='insert':
             query('SELECT insert_member(%s::integer,%s::varchar,%s::date,%s::varchar,%s::varchar,%s::varchar,%s::text)',values+[key()]); n=1
         elif name=='members':
             n=query('UPDATE members SET address=pgp_sym_encrypt(%s::text,%s), member_phone_no=%s, member_email=%s WHERE member_id=%s',[values[0],key(),*values[1:],request.form['record_id']])
@@ -111,14 +125,14 @@ def data(name):
         flash('Saved.' if n else 'No accessible matching row changed.','ok'); return redirect(url_for('data',name=name))
     rows=[]
     if 'r' in mode:
-        if name=='members' and g.role=='representative':
+        if name=='members' and g.role in ('representative','cw_representative'):
             cols=cols+['address']; rows=query('SELECT member_id,name,member_phone_no,member_email,pgp_sym_decrypt(address,%s) AS address FROM members ORDER BY member_id',(key(),))
         else: rows=query(sql.SQL('SELECT {} FROM {} ORDER BY {}').format(sql.SQL(',').join(map(sql.Identifier,cols)),sql.Identifier(table),sql.Identifier(pk)))
     return render_template('data.html',name=name,title=labels[name],mode=mode,cols=cols,rows=rows,ins=ins,upd=upd,pk=pk)
 @app.post('/member/decrypt')
 @protected
 def decrypt():
-    if g.role!='claims_processor': abort(403)
+    if g.role not in ('claims_processor','cw_claims_processor'): abort(403)
     rows=query('SELECT * FROM decrypt_member(%s::integer,%s::text)',(request.form['member_id'],key()))
     return render_template('data.html',name='decrypted',title='Authorized member details',mode='r',cols=['member_id','name','dob','address'],rows=rows,ins=[],upd=[],pk='member_id')
 
