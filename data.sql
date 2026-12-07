@@ -86,20 +86,23 @@ VALUES
 
 /*Create Employee Login Accounts*/
 /*Administrator*/
-CREATE ROLE jsmith LOGIN;
+CREATE ROLE jsmith LOGIN PASSWORD 'passwordForJohn';
 GRANT Administrator TO jsmith;
 
-CREATE ROLE sjohnson LOGIN;
+/* Claims Processors */
+CREATE ROLE sjohnson LOGIN PASSWORD 'passwordForSarah';
 GRANT Claims_processor TO sjohnson;
 
-CREATE ROLE mbrown LOGIN;
+CREATE ROLE mbrown LOGIN PASSWORD 'passwordForMichael';
 GRANT Claims_processor TO mbrown;
 
-CREATE ROLE edavis LOGIN;
+/* Representatives */
+CREATE ROLE edavis LOGIN PASSWORD 'passwordForEmily';
 GRANT Representative TO edavis;
 
-CREATE ROLE jwilson LOGIN;
+CREATE ROLE jwilson LOGIN PASSWORD 'passwordForJessica';
 GRANT Representative TO jwilson;
 
-CREATE ROLE jmiller LOGIN;
+/* Auditor */
+CREATE ROLE jmiller LOGIN PASSWORD 'passwordForJames';
 GRANT Auditor TO jmiller;
